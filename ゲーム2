@@ -1,0 +1,111 @@
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background-color: #f4f7f6;
+    margin: 0;
+    padding: 20px;
+    color: #333;
+}
+
+#game-container {
+    max-width: 900px;
+    margin: 0 auto;
+    background-color: #ffffff;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+}
+
+h1 {
+    text-align: center;
+    color: #2c3e50;
+    margin-bottom: 25px;
+    border-bottom: 2px solid #3498db;
+    padding-bottom: 10px;
+}
+
+#player-info-container, #board-container, #controls {
+    margin-bottom: 25px;
+    padding: 15px;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    background-color: #ecf0f1;
+}
+
+h2 {
+    color: #3498db;
+    border-left: 4px solid #3498db;
+    padding-left: 10px;
+}
+
+#player-info > div {
+    margin-bottom: 15px;
+    padding: 10px;
+    border-bottom: 1px dashed #bdc3c7;
+}
+
+.current-player {
+    background-color: #fff;
+    border: 2px solid #e74c3c !important;
+    border-radius: 5px;
+    padding: 5px;
+    font-weight: bold;
+    color: #e74c3c;
+    box-shadow: 0 0 5px rgba(231, 76, 60, 0.5);
+}
+
+#roll-button, #init-button, #action-panel button {
+    padding: 12px 25px;
+    font-size: 16px;
+    cursor: pointer;
+    background-color: #2ecc71;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    transition: background-color 0.3s;
+    margin-right: 10px;
+}
+
+#roll-button:hover:not(:disabled), #init-button:hover:not(:disabled) {
+    background-color: #27ae60;
+}
+
+#roll-button:disabled {
+    background-color: #95a5a6;
+    cursor: not-allowed;
+}
+
+#dice-result {
+    font-size: 28px;
+    font-weight: bold;
+    margin-top: 15px;
+    color: #f39c12;
+}
+
+#message-box {
+    min-height: 80px;
+    padding: 15px;
+    background-color: #ffffff;
+    border: 1px solid #dcdcdc;
+    border-radius: 8px;
+    white-space: pre-wrap;
+}
+
+#action-panel {
+    margin-top: 20px;
+    padding: 20px;
+    border: 2px solid #e74c3c;
+    border-radius: 8px;
+    background-color: #fdedec;
+}
+
+#action-panel p {
+    font-weight: bold;
+    color: #c0392b;
+}
+
+#action-panel input, #action-panel select {
+    padding: 8px;
+    margin-right: 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}

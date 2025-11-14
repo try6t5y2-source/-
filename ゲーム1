@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>知識ポイント人生ゲーム</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="game-container">
+        <h1>知識ポイント人生ゲーム</h1>
+        
+        <div id="player-info-container">
+            <h2>プレイヤー情報</h2>
+            <div id="player-info">
+                </div>
+        </div>
+        
+        <div id="board-container">
+            <h2>ボード情報</h2>
+            <div id="current-position">現在のマス: ゲームを初期化してください</div>
+        </div>
+
+        <div id="controls">
+            <button id="init-button">ゲーム開始（初期設定）</button>
+            <button id="roll-button" disabled>ルーレットを回す</button>
+            <div id="dice-result"></div>
+        </div>
+        
+        <div id="message-box">
+            </div>
+
+        <div id="action-panel" style="display:none;">
+            </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,649 @@
+// --- ゲームデータ定義 ---
+const TOTAL_MASSES = 40; // ボードの長さを40マスに設定 (仮)
+const INITIAL_MONEY = 100000;
+const INITIAL_KNOWLEDGE_OPTIONS = {
+    '高 (3P)': 3,
+    '中 (2P)': 2,
+    '低 (0P)': 0
+};
+// 知識Pと所得層の決定確率
+const JOB_PROBABILITY_MATRIX = {
+    'LOW_P': { '高所得': 0.1, '中所得': 0.3, '低所得': 0.6 },
+    'MID_P': { '高所得': 0.3, '中所得': 0.5, '低所得': 0.2 },
+    'HIGH_P': { '高所得': 0.6, '中所得': 0.3, '低所得': 0.1 }
+};
+const KNOWLEDGE_P_JOB_THRESHOLD = {
+    HIGH: 10,
+    MID: 5
+};
+const SALARY_RANGES = {
+    '高所得': { min: 80000, max: 120000 },
+    '中所得': { min: 40000, max: 70000 },
+    '低所得': { min: 10000, max: 30000 }
+};
+// 知識Pと結婚相手の選択肢（購入できる資産額）
+const MARRIAGE_ASSET_OPTIONS = {
+    27: 200000, // 27P以上: 20万買える
+    20: 100000, // 20P以上: 10万買える
+    10: 1000,   // 10P以上: 1000買える
+    0: 0        // 0P以上: 独身
+};
+// 保険の定義
+const INSURANCE_OPTIONS = {
+    '生命保険': { cost: 5000, payout: 100000, rule: '生命保険は必ず入る。満期で10万。' },
+    '火災保険': { cost: 8000, payout: 150000, rule: '火災マスで家が焼失した場合に15万。' },
+    '自動車保険': { cost: 3000, payout: 50000, rule: '事故マスで5万。' }
+};
+const HOUSE_OPTIONS = {
+    '高級住宅': { price: 250000, value: 3 }, // 価値は購入金額の倍率
+    'ふつうの住宅': { price: 100000, value: 3 },
+    'アパート': { price: 20000, value: 3 }
+};
+
+
+// マスの定義 (例として40マスを定義)
+const BOARD_MASSES = [
+    { type: 'START', event: 'ゲームスタート' }, // 0
+    { type: 'INSURANCE', event: '保険加入の選択' }, // 1
+    { type: 'KNOWLEDGE_GAIN', event: '知識P +3' }, // 2
+    { type: 'SALARY', event: '給料日' }, // 3
+    { type: 'JOB_CHOOSE', event: '職業を決定' }, // 4
+    { type: 'EVENT_LOSE', event: '予期せぬ出費 -$10,000' }, // 5
+    { type: 'KNOWLEDGE_GAIN', event: '知識P +1' }, // 6
+    { type: 'SALARY', event: '給料日' }, // 7
+    { type: 'BUY_HOUSE', event: '家を購入' }, // 8
+    { type: 'EVENT_GET', event: '臨時収入 +$20,000' }, // 9
+    { type: 'RACE', event: '観馬' }, // 10
+    { type: 'KNOWLEDGE_GAIN', event: '知識P +5' }, // 11
+    { type: 'SALARY', event: '給料日' }, // 12
+    { type: 'EVENT_LOSE', event: '火災！保険の確認' }, // 13 (火災マス)
+    { type: 'MARRY', event: '結婚' }, // 14
+    { type: 'KNOWLEDGE_GAIN', event: '知識P +2' }, // 15
+    { type: 'SALARY', event: '給料日' }, // 16
+    { type: 'SLOT', event: 'スロット' }, // 17
+    { type: 'EVENT_GET', event: 'ボーナス +$50,000' }, // 18
+    { type: 'KNOWLEDGE_GAIN', event: '知識P +1' }, // 19
+    { type: 'SALARY', event: '給料日' }, // 20
+    { type: 'JOB_CHOOSE', event: '職業を再決定' }, // 21
+    { type: 'EVENT_LOSE', event: '自動車事故！保険の確認' }, // 22 (事故マス)
+    { type: 'KNOWLEDGE_GAIN', event: '知識P +7 (大学卒業)' }, // 23 (大学: 知識P 17P)
+    { type: 'SALARY', event: '給料日' }, // 24
+    { type: 'BUY_HOUSE', event: '家を購入' }, // 25
+    { type: 'RACE', event: '観馬' }, // 26
+    { type: 'KNOWLEDGE_GAIN', event: '知識P +1' }, // 27
+    { type: 'SALARY', event: '給料日' }, // 28
+    { type: 'MARRY', event: '結婚' }, // 29
+    { type: 'EVENT_LOSE', event: '税金支払い -$30,000' }, // 30
+    { type: 'KNOWLEDGE_GAIN', event: '知識P +2' }, // 31
+    { type: 'SALARY', event: '給料日' }, // 32
+    { type: 'SLOT', event: 'スロット' }, // 33
+    { type: 'EVENT_GET', event: '株の利益 +$40,000' }, // 34
+    { type: 'KNOWLEDGE_GAIN', event: '知識P +1' }, // 35
+    { type: 'SALARY', event: '給料日' }, // 36
+    { type: 'BUY_HOUSE', event: '家を購入' }, // 37
+    { type: 'EVENT_LOSE', event: '緊急出費 -$50,000' }, // 38
+    { type: 'GOAL', event: 'ゴール！' } // 39
+];
+
+
+// --- プレイヤーオブジェクトの定義 ---
+class Player {
+    constructor(id, initialKnowledgeP) {
+        this.id = id;
+        this.money = INITIAL_MONEY;
+        this.knowledgeP = initialKnowledgeP;
+        this.position = 0;
+        this.debt = 0;
+        this.assets = { 
+            house: null, // { name: '高級住宅', price: 250000, value: 3 }
+            insurance: [], // ['生命保険', '火災保険', '自動車保険']
+            marriageBonus: 0, // 結婚で得た資産購入権額
+            slotBonus: false
+        };
+        this.job = null; // { type: '高所得', salary: 100000 }
+        this.hasFinished = false; // ゴールフラグ
+    }
+
+    calculateTotalAsset() {
+        let total = this.money - this.debt;
+        // ゴール時のルール適用: 資産価値 * 2 がもらえる
+        if (this.assets.house) {
+            total += this.assets.house.price * this.assets.house.value; // 通常の資産価値
+            total += this.assets.house.price; // 購入金額の2倍 (購入金額 + 1倍)
+        }
+        return total;
+    }
+}
+
+
+// --- ゲーム状態と操作 ---
+let players = [];
+let currentPlayerIndex = 0;
+let gameStarted = false;
+
+const initButton = document.getElementById('init-button');
+const rollButton = document.getElementById('roll-button');
+const diceResultDiv = document.getElementById('dice-result');
+const messageBox = document.getElementById('message-box');
+const playerInfoDiv = document.getElementById('player-info');
+const actionPanel = document.getElementById('action-panel');
+const currentPositionDiv = document.getElementById('current-position');
+
+
+// ゲームの初期設定（P選択など）
+function initializeGame() {
+    if (gameStarted) return;
+    
+    // プレイヤー人数の設定 (今回は2人固定)
+    const numPlayers = 2;
+    players = [];
+    currentPlayerIndex = 0;
+
+    actionPanel.style.display = 'block';
+    initButton.disabled = true;
+    rollButton.disabled = true;
+
+    // プレイヤーごとの初期知識P選択UI
+    let setupHtml = '<h3>プレイヤーごとに初期知識ポイントを選択してください:</h3>';
+    for (let i = 1; i <= numPlayers; i++) {
+        setupHtml += `
+            <p>プレイヤー ${i}: 
+            <select id="p${i}-knowledge">
+                ${Object.keys(INITIAL_KNOWLEDGE_OPTIONS).map(key => 
+                    `<option value="${INITIAL_KNOWLEDGE_OPTIONS[key]}">${key}</option>`
+                ).join('')}
+            </select></p>
+        `;
+    }
+    setupHtml += `<button onclick="startGame(${numPlayers})">設定完了</button>`;
+    actionPanel.innerHTML = setupHtml;
+    messageBox.innerHTML = '初期設定を行ってください。';
+    currentPositionDiv.innerHTML = BOARD_MASSES[0].event;
+}
+
+// ゲーム開始
+function startGame(numPlayers) {
+    for (let i = 1; i <= numPlayers; i++) {
+        const knowledgeP = parseInt(document.getElementById(`p${i}-knowledge`).value);
+        players.push(new Player(i, knowledgeP));
+    }
+    
+    gameStarted = true;
+    actionPanel.style.display = 'none';
+    rollButton.disabled = false;
+    messageBox.innerHTML = `ゲーム開始！プレイヤー ${players[currentPlayerIndex].id}の番です。`;
+    updateUI();
+}
+
+// UIの更新
+function updateUI() {
+    playerInfoDiv.innerHTML = players.map(p => `
+        <div class="${p.id - 1 === currentPlayerIndex && !p.hasFinished ? 'current-player' : ''}">
+            <strong>プレイヤー ${p.id} ${p.hasFinished ? '(ゴール済)' : ''}</strong><br>
+            現金: $${p.money.toLocaleString()} / 借金: $${p.debt.toLocaleString()} / 知識P: ${p.knowledgeP}<br>
+            職業: ${p.job ? `${p.job.type} (月収: $${p.job.salary.toLocaleString()})` : '無職'}<br>
+            資産: ${p.assets.house ? `${p.assets.house.name} ($${p.assets.house.price.toLocaleString()})` : 'なし'}<br>
+            保険: ${p.assets.insurance.length > 0 ? p.assets.insurance.join(', ') : 'なし'}
+        </div>
+    `).join('');
+}
+
+// ルーレットを回す（1〜6）
+function rollDice() {
+    return Math.floor(Math.random() * 6) + 1;
+}
+
+// ターン終了処理
+function endTurn() {
+    // 全員ゴールチェック
+    if (players.every(p => p.hasFinished)) {
+        endGame();
+        return;
+    }
+
+    // 次のプレイヤーを探す
+    let nextIndex = currentPlayerIndex;
+    do {
+        nextIndex = (nextIndex + 1) % players.length;
+    } while (players[nextIndex].hasFinished && nextIndex !== currentPlayerIndex);
+
+    currentPlayerIndex = nextIndex;
+    
+    actionPanel.style.display = 'none';
+    rollButton.disabled = players[currentPlayerIndex].hasFinished;
+
+    messageBox.innerHTML += `<br><span class="current-player">プレイヤー ${players[currentPlayerIndex].id}</span>の番です。`;
+    updateUI();
+}
+
+// 観馬ロジック
+function handleRace(player) {
+    actionPanel.style.display = 'block';
+    rollButton.disabled = true;
+
+    actionPanel.innerHTML = `
+        <p>観馬に挑戦します。賭け金（上限10万、現在$${player.money.toLocaleString()}）と予想（1〜6）を入力してください。</p>
+        <input type="number" id="bet-amount" value="10000" min="1000" max="${Math.min(player.money, 100000)}" step="1000">
+        <select id="bet-guess">
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+            <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+        </select>
+        <button onclick="executeRace(${player.id})">賭ける</button>
+    `;
+}
+
+function executeRace(playerId) {
+    const player = players.find(p => p.id === playerId);
+    const betAmount = Math.min(parseInt(document.getElementById('bet-amount').value) || 0, 100000);
+    const betGuess = parseInt(document.getElementById('bet-guess').value);
+    
+    if (betAmount <= 0 || betAmount > player.money) {
+        messageBox.innerHTML = `賭け金が無効 ($${betAmount.toLocaleString()}) または現金が不足しています。`;
+        rollButton.disabled = false;
+        endTurn();
+        return;
+    }
+
+    player.money -= betAmount;
+    const raceResult = Math.floor(Math.random() * 6) + 1;
+
+    let message = `観馬: 賭け金 ${betAmount}、予想 ${betGuess}。結果は **${raceResult}**！`;
+
+    if (raceResult === betGuess) {
+        const winAmount = betAmount * 3;
+        player.money += winAmount;
+        message += `\n🎉 **大当たり！** $${winAmount.toLocaleString()}を獲得しました！ (純利益: $${(winAmount - betAmount).toLocaleString()})`;
+    } else {
+        message += `\nハズレ... 賭け金 $${betAmount.toLocaleString()}を失いました。`;
+    }
+
+    messageBox.innerHTML = message;
+    updateUI();
+    setTimeout(endTurn, 3000);
+}
+
+// スロットロジック
+function handleSlot(player) {
+    const betAmount = 20000;
+    const requiredMatches = 3;
+
+    if (player.money < betAmount) {
+        messageBox.innerHTML = `スロット: 賭け金 $${betAmount.toLocaleString()}の現金がありません。`;
+        setTimeout(endTurn, 3000);
+        return;
+    }
+    
+    actionPanel.style.display = 'block';
+    rollButton.disabled = true;
+    actionPanel.innerHTML = `<p>スロットに挑戦します。$${betAmount.toLocaleString()}を賭けて、3回連続で目当て（777）を狙います。</p><button onclick="executeSlot(${player.id}, 1, 0)">1回目を回す</button>`;
+}
+
+function executeSlot(playerId, round, consecutiveMatches) {
+    const player = players.find(p => p.id === playerId);
+    const betAmount = 20000;
+    const requiredMatches = 3;
+
+    if (player.money < betAmount && round <= requiredMatches) {
+        messageBox.innerHTML += `<br>現金不足のためスロット終了。`;
+        rollButton.disabled = false;
+        endTurn();
+        return;
+    }
+
+    player.money -= betAmount; // 賭け金支払い
+    const slotResult = Math.floor(Math.random() * 10) + 1;
+    const isHit = slotResult === 7; // 7が目当て
+
+    let message = messageBox.innerHTML;
+    message += `\n[${round}回目] 賭け金 $${betAmount.toLocaleString()}。結果: **${isHit ? '目当て！(7)' : slotResult}**。`;
+    
+    if (isHit) {
+        consecutiveMatches++;
+        player.money += betAmount * 5; // 景気づけに賞金
+    } else {
+        consecutiveMatches = 0;
+    }
+
+    updateUI();
+    
+    if (consecutiveMatches === requiredMatches) {
+        const bonusAsset = 100000;
+        player.money += bonusAsset;
+        message += `\n\n🎊 **3回連続大当たり！** 臨時ボーナス $${bonusAsset.toLocaleString()}を獲得し、スロット購入権を得ました！`;
+        player.assets.slotBonus = true;
+        messageBox.innerHTML = message;
+        rollButton.disabled = false;
+        endTurn();
+    } else if (round < requiredMatches) {
+        messageBox.innerHTML = message;
+        actionPanel.innerHTML = `<p>連続 ${consecutiveMatches}回。あと${requiredMatches - round}回...</p><button onclick="executeSlot(${playerId}, ${round + 1}, ${consecutiveMatches})">${round + 1}回目を回す</button>`;
+    } else {
+        message += `\n\n残念、連続が途切れました。`;
+        messageBox.innerHTML = message;
+        rollButton.disabled = false;
+        endTurn();
+    }
+}
+
+// 職業決定ロジック
+function getJobProbability(knowledgeP) {
+    if (knowledgeP >= KNOWLEDGE_P_JOB_THRESHOLD.HIGH) return JOB_PROBABILITY_MATRIX.HIGH_P;
+    if (knowledgeP >= KNOWLEDGE_P_JOB_THRESHOLD.MID) return JOB_PROBABILITY_MATRIX.MID_P;
+    return JOB_PROBABILITY_MATRIX.LOW_P;
+}
+
+function handleJobChoose(player) {
+    if (player.job && BOARD_MASSES[player.position].event.includes('決定') && !BOARD_MASSES[player.position].event.includes('再決定')) {
+        messageBox.innerHTML = `既に${player.job.type}に就職しています。`;
+        setTimeout(endTurn, 3000);
+        return;
+    }
+    
+    const jobProbs = getJobProbability(player.knowledgeP);
+    let message = `知識P ${player.knowledgeP}に基づき、所得層の決定確率: (高:${jobProbs['高所得'] * 100}%, 中:${jobProbs['中所得'] * 100}%, 低:${jobProbs['低所得'] * 100}%)`;
+
+    // 乱数で所得層を決定 (ジャンケンの代わり)
+    const rand = Math.random();
+    let cumulativeProb = 0;
+    let chosenJobType = '低所得';
+
+    for (const type of ['高所得', '中所得', '低所得']) {
+        cumulativeProb += jobProbs[type];
+        if (rand < cumulativeProb) {
+            chosenJobType = type;
+            break;
+        }
+    }
+
+    const salaryRange = SALARY_RANGES[chosenJobType];
+    const salary = Math.floor(Math.random() * (salaryRange.max - salaryRange.min + 1)) + salaryRange.min;
+
+    player.job = { type: chosenJobType, salary: salary };
+    message += `\n決定: あなたの職業は **${chosenJobType}** になりました！ 月収は $${salary.toLocaleString()}です。`;
+    
+    messageBox.innerHTML = message;
+    updateUI();
+    setTimeout(endTurn, 3000);
+}
+
+// 結婚ロジック
+function handleMarry(player) {
+    if (player.assets.marriageBonus > 0) {
+        messageBox.innerHTML = `既に結婚しており、資産購入権($${player.assets.marriageBonus.toLocaleString()})を獲得しています。`;
+        setTimeout(endTurn, 3000);
+        return;
+    }
+
+    const knowledgeP = player.knowledgeP;
+    let maxAssetValue = 0;
+    
+    const thresholds = Object.keys(MARRIAGE_ASSET_OPTIONS).map(Number).sort((a, b) => b - a);
+
+    for (const threshold of thresholds) {
+        if (knowledgeP >= threshold) {
+            maxAssetValue = MARRIAGE_ASSET_OPTIONS[threshold];
+            
+            if (maxAssetValue === 0) {
+                messageBox.innerHTML = `知識Pが${threshold}未満のため、結婚できません（独身）。`;
+            } else {
+                messageBox.innerHTML = `🎉 結婚相手が見つかりました！知識Pのおかげで、**$${maxAssetValue.toLocaleString()}**まで追加の資産を購入する権利を獲得しました。`;
+                player.assets.marriageBonus = maxAssetValue;
+            }
+            break;
+        }
+    }
+    
+    updateUI();
+    setTimeout(endTurn, 3000);
+}
+
+// 保険ロジック
+function handleInsurance(player) {
+    if (player.assets.insurance.length === Object.keys(INSURANCE_OPTIONS).length) {
+        messageBox.innerHTML = `全ての保険に加入済みです。`;
+        setTimeout(endTurn, 3000);
+        return;
+    }
+
+    actionPanel.style.display = 'block';
+    rollButton.disabled = true;
+
+    let insuranceHtml = '<p>加入したい保険を選択してください (生命保険は推奨):</p>';
+    Object.keys(INSURANCE_OPTIONS).forEach(key => {
+        const option = INSURANCE_OPTIONS[key];
+        if (!player.assets.insurance.includes(key)) {
+            insuranceHtml += `<button onclick="buyInsurance(${player.id}, '${key}')">
+                ${key} ($${option.cost.toLocaleString()}) - ${option.rule}
+            </button>`;
+        }
+    });
+    insuranceHtml += `<button onclick="skipAction()">今回は見送る</button>`;
+    actionPanel.innerHTML = insuranceHtml;
+}
+
+function buyInsurance(playerId, insuranceName) {
+    const player = players.find(p => p.id === playerId);
+    const option = INSURANCE_OPTIONS[insuranceName];
+    
+    if (player.money < option.cost) {
+        messageBox.innerHTML = `現金$${player.money.toLocaleString()}が不足しており、${insuranceName}を購入できません。`;
+    } else {
+        player.money -= option.cost;
+        player.assets.insurance.push(insuranceName);
+        messageBox.innerHTML = `${insuranceName}に加入しました。$${option.cost.toLocaleString()}を支払いました。`;
+    }
+    
+    updateUI();
+    // 全ての保険マスを処理し終わったか、スキップした後にターン終了
+    setTimeout(endTurn, 2000); 
+}
+
+// 家購入ロジック
+function handleBuyHouse(player) {
+    if (player.assets.house) {
+        messageBox.innerHTML = `既に${player.assets.house.name}を所有しています。`;
+        setTimeout(endTurn, 3000);
+        return;
+    }
+    
+    actionPanel.style.display = 'block';
+    rollButton.disabled = true;
+
+    let houseHtml = '<p>購入したい家を選択してください (購入金額の2倍がゴール時資産)：</p>';
+    Object.keys(HOUSE_OPTIONS).forEach(key => {
+        const option = HOUSE_OPTIONS[key];
+        const canAfford = player.money >= option.price;
+        houseHtml += `<button ${canAfford ? '' : 'disabled'} onclick="buyHouse(${player.id}, '${key}')">
+            ${key} - $${option.price.toLocaleString()} ${!canAfford ? '(現金不足)' : ''}
+        </button>`;
+    });
+    houseHtml += `<button onclick="skipAction()">今回は見送る</button>`;
+    actionPanel.innerHTML = houseHtml;
+}
+
+function buyHouse(playerId, houseName) {
+    const player = players.find(p => p.id === playerId);
+    const option = HOUSE_OPTIONS[houseName];
+
+    if (player.money < option.price) {
+        // ボタンがdisabledなので通常は実行されないが念のため
+        messageBox.innerHTML = `現金$${player.money.toLocaleString()}が不足しており、${houseName}を購入できません。`;
+    } else {
+        player.money -= option.price;
+        player.assets.house = { name: houseName, price: option.price, value: option.value };
+        messageBox.innerHTML = `${houseName}を購入しました。$${option.price.toLocaleString()}を支払いました。`;
+    }
+
+    updateUI();
+    setTimeout(endTurn, 2000);
+}
+
+// アクションスキップ
+function skipAction() {
+    messageBox.innerHTML += `\nアクションを見送りました。`;
+    endTurn();
+}
+
+
+// マス目のイベント処理
+function handleMassEvent(player, mass) {
+    if (player.hasFinished) {
+        // ゴール後の処理（7が出たら$20,000）
+        const dice = rollDice();
+        diceResultDiv.innerHTML = `ルーレットの目 (ゴール後): **${dice}**`;
+        if (dice === 7) {
+            player.money += 20000;
+            messageBox.innerHTML = `プレイヤー ${player.id}: ルーレット7が出ました！$20,000を獲得。`;
+        } else {
+            messageBox.innerHTML = `プレイヤー ${player.id}: ルーレット${dice}が出ました。`;
+        }
+        updateUI();
+        setTimeout(endTurn, 2000);
+        return;
+    }
+
+    let message = `プレイヤー ${player.id}は **${mass.event}** に止まりました。`;
+    messageBox.innerHTML = message;
+
+    switch (mass.type) {
+        case 'KNOWLEDGE_GAIN':
+            const gain = mass.event.match(/\+(\d+)/);
+            if (gain) {
+                const p = parseInt(gain[1]);
+                player.knowledgeP += p;
+                messageBox.innerHTML += `\n知識Pが ${p}増えました！`;
+            } else if (mass.event.includes('(大学卒業)')) {
+                // 大学卒業時の知識Pを17Pに設定する特別な処理 (ルールより)
+                player.knowledgeP = 17;
+                messageBox.innerHTML += `\n大学卒業で知識Pが **17**になりました！`;
+            }
+            break;
+        case 'SALARY':
+            const salary = player.job ? player.job.salary : 0; 
+            player.money += salary;
+            messageBox.innerHTML += `\n$${salary.toLocaleString()}の給料を受け取りました。`;
+            break;
+        case 'JOB_CHOOSE':
+            handleJobChoose(player);
+            return;
+        case 'RACE':
+            handleRace(player);
+            return;
+        case 'SLOT':
+            handleSlot(player);
+            return;
+        case 'MARRY':
+            handleMarry(player);
+            return;
+        case 'INSURANCE':
+            handleInsurance(player);
+            return;
+        case 'BUY_HOUSE':
+            handleBuyHouse(player);
+            return;
+        case 'EVENT_LOSE':
+            const loseMatch = mass.event.match(/-\$(\d+)/);
+            if (loseMatch) {
+                const amount = parseInt(loseMatch[1]);
+                player.money -= amount;
+                messageBox.innerHTML += `\n$${amount.toLocaleString()}を支払いました。`;
+            } else if (mass.event.includes('火災！')) {
+                if (player.assets.house && player.assets.insurance.includes('火災保険')) {
+                    player.money += INSURANCE_OPTIONS['火災保険'].payout;
+                    messageBox.innerHTML += `\n家が焼失しましたが、**火災保険**で$${INSURANCE_OPTIONS['火災保険'].payout.toLocaleString()}を受け取りました。`;
+                    player.assets.house = null;
+                } else if (player.assets.house) {
+                    player.assets.house = null;
+                    messageBox.innerHTML += `\n家が焼失！保険がないため資産を失いました。`;
+                }
+            } else if (mass.event.includes('事故！')) {
+                if (player.assets.insurance.includes('自動車保険')) {
+                    player.money += INSURANCE_OPTIONS['自動車保険'].payout;
+                    messageBox.innerHTML += `\n事故発生。**自動車保険**で$${INSURANCE_OPTIONS['自動車保険'].payout.toLocaleString()}を受け取りました。`;
+                } else {
+                    player.money -= 50000;
+                    messageBox.innerHTML += `\n事故発生。保険がなく$50,000の出費。`;
+                }
+            }
+            break;
+        case 'EVENT_GET':
+            const getMatch = mass.event.match(/\+\$(\d+)/);
+            if (getMatch) {
+                const amount = parseInt(getMatch[1]);
+                player.money += amount;
+                messageBox.innerHTML += `\n$${amount.toLocaleString()}を獲得しました！`;
+            }
+            break;
+        case 'GOAL':
+            messageBox.innerHTML += '\n**🎉 ゴールです！** 資産の清算を待ちます。';
+            player.hasFinished = true;
+            // 生命保険の満期支払い
+            if (player.assets.insurance.includes('生命保険')) {
+                player.money += INSURANCE_OPTIONS['生命保険'].payout;
+                messageBox.innerHTML += `\n**生命保険**満期で$${INSURANCE_OPTIONS['生命保険'].payout.toLocaleString()}を受け取りました。`;
+            }
+            break;
+    }
+
+    updateUI();
+    // 特殊なアクションがないマスは自動でターン終了
+    setTimeout(endTurn, 2000); 
+}
+
+// ゲーム終了処理
+function endGame() {
+    let finalMessage = '<h2>ゲーム終了！最終結果発表</h2>';
+    const finalAssets = players.map(p => ({
+        id: p.id,
+        asset: p.calculateTotalAsset(),
+        money: p.money,
+        knowledgeP: p.knowledgeP
+    })).sort((a, b) => b.asset - a.asset);
+
+    finalAssets.forEach((p, index) => {
+        finalMessage += `
+            <p><strong>${index + 1}位: プレイヤー ${p.id}</strong> - 総資産 $${p.asset.toLocaleString()}
+            (現金 $${p.money.toLocaleString()}, 知識P ${p.knowledgeP})</p>
+        `;
+    });
+
+    messageBox.innerHTML = finalMessage;
+    rollButton.disabled = true;
+    initButton.disabled = false;
+    gameStarted = false;
+}
+
+// ターン処理
+function nextTurn() {
+    if (!gameStarted || players[currentPlayerIndex].hasFinished) return;
+    
+    const currentPlayer = players[currentPlayerIndex];
+    const dice = rollDice();
+    diceResultDiv.innerHTML = `ルーレットの目: **${dice}**`;
+
+    // マス移動
+    let newPosition = currentPlayer.position + dice;
+    let massIndex = newPosition; 
+    
+    // ゴール処理: マス数をオーバーしてもゴールに止まる
+    if (newPosition >= TOTAL_MASSES) {
+        massIndex = TOTAL_MASSES - 1; // 最終マス（ゴール）
+    }
+
+    // TODO: 赤いマス（通り過ぎても効果があるマス）の処理は今回はスキップ
+
+    // 最終的なマスに停止
+    currentPlayer.position = massIndex;
+    
+    currentPositionDiv.innerHTML = `現在のマス: **${BOARD_MASSES[massIndex].event}** (マス番号: ${massIndex})`;
+
+    handleMassEvent(currentPlayer, BOARD_MASSES[massIndex]);
+}
+
+
+// --- イベントリスナー ---
+initButton.addEventListener('click', initializeGame);
+rollButton.addEventListener('click', nextTurn);
+
+// 初期UI表示
+currentPositionDiv.innerHTML = BOARD_MASSES[0].event;
